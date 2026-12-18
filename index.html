@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="课件站">
+<meta name="theme-color" content="#4f46e5">
+<title>课件站</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f5f6f8;color:#1f2937;margin:0;padding:12px 12px 80px}
+.app{max-width:600px;margin:auto}
+.card{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid #e5e7eb}
+h1{font-size:20px;margin:6px 0 12px}
+h2{font-size:15px;margin:0 0 8px}
+input,textarea{width:100%;padding:9px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;margin-bottom:6px;font-family:inherit}
+button{border:0;border-radius:8px;padding:8px 12px;background:#4f46e5;color:#fff;font-size:13px}
+.g{background:#e0e7ff;color:#4f46e5}.r{background:#fee2e2;color:#ef4444}.b{background:#0ea5e9}
+.row{display:flex;gap:6px;margin-bottom:6px}.row>*{flex:1}
+.it{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid #eee;border-radius:10px;margin-bottom:6px}
+.it .f{flex:1;min-width:0;word-break:break-word}
+.m{font-size:12px;color:#6b7280;line-height:1.4}
+.tag{display:inline-block;font-size:11px;background:#eef2ff;color:#4f46e5;padding:2px 6px;border-radius:99px;margin:0 4px 4px 0}
+.tab{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;padding:6px 0 calc(6px + env(safe-area-inset-bottom));max-width:600px;margin:auto}
+.tab button{flex:1;background:none;color:#6b7280;font-size:12px}
+.tab button.on{color:#4f46e5;font-weight:700}
+.sub{display:flex;gap:6px;margin-bottom:10px}.sub button{flex:1;background:#e5e7eb;color:#374151}.sub button.on{background:#4f46e5;color:#fff}
+.qa{background:#f8f9fb;padding:8px;border-radius:8px;margin-bottom:6px;font-size:13px;word-break:break-word}
+</style></head><body><div class="app" id="v"></div>
+<div class="tab" id="tb"></div>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script>
+const $=s=>document.getElementById(s), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const U=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5), T=()=>new Date().toISOString().slice(0,10);
+let D=JSON.parse(localStorage.getItem('ch')||'{}');
+D={t:D.t||[],c:D.c||[],r:D.r||[],s:D.s||[]};
+const S=()=>localStorage.setItem('ch',JSON.stringify(D));
+let tab='today', sub='sch', cat='全部';
+
+function draw(){
+  $('tb').innerHTML=[['today','☀️ 今日'],['courses','📚 课程'],['slides','📑 课件']].map(([k,n])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';draw()">${n}</button>`).join('');
+  let h='';
+  if(tab=='today'){
+    let dc=D.c.filter(x=>x.date==T()), dt=D.r.filter(x=>x.date==T());
+    h=`<h1>今日</h1>
+    <div class="card"><h2>任务清单</h2>
+      <div class="row"><input id="ti" placeholder="添加今日任务"><button style="flex:0 0 auto" onclick="addT()">添加</button></div>
+      ${D.t.map(x=>`<div class="it"><button class="${x.d?'':'g'}" onclick="D.t.find(y=>y.id=='${x.id}').d=!D.t.find(y=>y.id=='${x.id}').d;S();draw()">✓</button><div class="f">${E(x.x)}</div><button class="r" onclick="D.t=D.t.filter(y=>y.id!='${x.id}');S();draw()">✕</button></div>`).join('')||'<div class="m">暂无任务</div>'}
+    </div>
+    <div class="card"><h2>今日课程</h2>${dc.map(x=>`<div class="it"><div class="f"><b>${E(x.title)}</b><div class="m">${E(x.time)} ${E(x.loc)} ${E(x.tea)}</div></div></div>`).join('')||'<div class="m">今日无课程</div>'}</div>
+    <div class="card"><h2>今日培训</h2>${dt.map(x=>`<div class="it"><div class="f"><b>${E(x.title)}</b><div class="m">${E(x.st)}-${E(x.en)} · 打卡 ${(x.att||[]).filter(a=>a.k).length}/${(x.att||[]).length}</div></div></div>`).join('')||'<div class="m">今日无培训</div>'}</div>`;
+  }
+  if(tab=='courses'){
+    h=`<h1>课程</h1><div class="sub"><button class="${sub=='sch'?'on':''}" onclick="sub='sch';draw()">课程安排</button><button class="${sub=='tr'?'on':''}" onclick="sub='tr';draw()">培训打卡</button></div>`;
+    if(sub=='sch'){
+      h+=`<div class="card"><h2>添加课程</h2>
+      <input id="ct" placeholder="课程名称"><div class="row"><input id="cd" type="date" value="${T()}"><input id="cm" placeholder="时间 09:00"></div>
+      <div class="row"><input id="cl" placeholder="地点"><input id="ce" placeholder="讲师"></div>
+      <input id="cn" placeholder="备注"><button onclick="addC()">添加课程</button></div>
+      ${D.c.map(x=>`<div class="card"><div class="it"><div class="f"><b>${E(x.title)}</b><div class="m">${E(x.date)} ${E(x.time)} ${E(x.loc)} ${E(x.tea)} ${E(x.note)}</div></div><button class="r" onclick="D.c=D.c.filter(y=>y.id!='${x.id}');S();draw()">✕</button></div></div>`).join('')}`;
+    }else{
+      h+=`<div class="card"><h2>添加培训</h2>
+      <input id="rt" placeholder="培训主题"><div class="row"><input id="rd" type="date" value="${T()}"><input id="rs" placeholder="开始 09:00"><input id="re" placeholder="结束 17:00"></div>
+      <textarea id="rc" placeholder="培训内容"></textarea><button onclick="addR()">添加培训</button></div>
+      ${D.r.map(x=>{
+        let rev=x.rev||{};
+        return `<div class="card"><h2>${E(x.title)} <button class="r" onclick="D.r=D.r.filter(y=>y.id!='${x.id}');S();draw()">✕</button></h2>
+        <div class="m">${E(x.date)} ${E(x.st)}-${E(x.en)}</div>
+        ${x.con?`<div class="qa">内容：${E(x.con)}</div>`:''}
+        <div class="row"><input id="ai_${x.id}" placeholder="同学名字"><button style="flex:0 0 auto" onclick="addA('${x.id}')">打卡</button></div>
+        ${(x.att||[]).map((a,i)=>`<div class="it"><button class="${a.k?'g':''}" onclick="D.r.find(y=>y.id=='${x.id}').att[${i}].k=!D.r.find(y=>y.id=='${x.id}').att[${i}].k;S();draw()">✓</button><div class="f">${E(a.n)}</div><button class="r" onclick="D.r.find(y=>y.id=='${x.id}').att.splice(${i},1);S();draw()">✕</button></div>`).join('')}
+        <div class="m" style="margin-top:8px">课后复盘</div>
+        <textarea id="rg_${x.id}" placeholder="做得好">${E(rev.g)}</textarea>
+        <textarea id="ri_${x.id}" placeholder="待改进">${E(rev.i)}</textarea>
+        <textarea id="rn_${x.id}" placeholder="下次行动">${E(rev.n)}</textarea>
+        <button onclick="saveR('${x.id}')">保存复盘</button></div>`;
+      }).join('')}`;
+    }
+  }
+  if(tab=='slides'){
+    let cats=['全部',...new Set(D.s.map(x=>x.cat||'未分类'))];
+    let list=D.s.filter(x=>cat=='全部'||(x.cat||'未分类')==cat);
+    h=`<h1>课件</h1><div class="card"><h2>添加课件</h2>
+    <input id="st" placeholder="课件标题"><div class="row"><input id="sc" placeholder="分类"><input id="sg" placeholder="标签,逗号分隔"></div>
+    <textarea id="ss" placeholder="内容摘要"></textarea><button onclick="addS()">添加课件</button></div>
+    <div class="row">${cats.map(c=>`<button class="${cat==c?'':'g'}" onclick="cat='${E(c)}';draw()">${E(c)}</button>`).join('')}</div>
+    ${list.map(x=>`<div class="card"><h2>${E(x.title)} <button class="r" onclick="D.s=D.s.filter(y=>y.id!='${x.id}');S();draw()">✕</button></h2>
+    <div>${(x.tags||[]).map(t=>`<span class="tag">${E(t)}</span>`).join('')}</div>
+    ${x.sum?`<div class="qa">摘要：${E(x.sum)}</div>`:''}
+    ${(x.qa||[]).map((q,i)=>`<div class="qa"><b>Q${i+1}. ${E(q.q)}</b><br>A. ${E(q.a)} <button class="r" style="float:right;padding:2px 6px" onclick="D.s.find(y=>y.id=='${x.id}').qa.splice(${i},1);S();draw()">✕</button></div>`).join('')}
+    <input id="qq_${x.id}" placeholder="问题"><div class="row"><input id="qa_${x.id}" placeholder="答案"><button style="flex:0 0 auto" onclick="addQ('${x.id}')">加问答</button></div>
+    <div class="row"><button class="b" onclick="expP('${x.id}')">导出PPT</button><button class="g" onclick="cp('${x.id}')">复制文本</button></div></div>`).join('')}`;
+  }
+  $('v').innerHTML=h;
+}
+function addT(){let v=$('ti').value.trim();if(!v)return;D.t.unshift({id:U(),x:v,d:0});S();draw()}
+function addC(){let t=$('ct').value.trim();if(!t)return;D.c.push({id:U(),title:t,date:$('cd').value,time:$('cm').value,loc:$('cl').value,tea:$('ce').value,note:$('cn').value});S();draw()}
+function addR(){let t=$('rt').value.trim();if(!t)return;D.r.unshift({id:U(),title:t,date:$('rd').value,st:$('rs').value,en:$('re').value,con:$('rc').value,att:[],rev:{}});S();draw()}
+function addA(id){let i=$('ai_'+id),v=i.value.trim();if(!v)return;let r=D.r.find(x=>x.id==id);r.att=r.att||[];r.att.push({n:v,k:0});S();draw()}
+function saveR(id){let r=D.r.find(x=>x.id==id);r.rev={g:$('rg_'+id).value,i:$('ri_'+id).value,n:$('rn_'+id).value};S();alert('已保存')}
+function addS(){let t=$('st').value.trim();if(!t)return;D.s.unshift({id:U(),title:t,cat:$('sc').value.trim()||'未分类',tags:($('sg').value||'').split(/[,，]/).filter(Boolean),sum:$('ss').value,qa:[]});S();draw()}
+function addQ(id){let q=$('qq_'+id).value.trim(),a=$('qa_'+id).value.trim();if(!q||!a)return;let s=D.s.find(x=>x.id==id);s.qa=s.qa||[];s.qa.push({q,a});S();draw()}
+function cp(id){let s=D.s.find(x=>x.id==id),txt='# '+s.title+'\n'+(s.sum||'')+'\n'+(s.qa||[]).map((x,i)=>'Q'+(i+1)+'.'+x.q+'\nA.'+x.a).join('\n');navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('已复制'))}
+function expP(id){
+  let s=D.s.find(x=>x.id==id);if(!window.PptxGenJS)return alert('请联网后重试');
+  let p=new PptxGenJS(),sl=p.addSlide();sl.background={color:'4F46E5'};
+  sl.addText(s.title,{x:1,y:2,w:8,h:1.5,fontSize:32,color:'FFFFFF',align:'center',bold:1});
+  if(s.sum){sl=p.addSlide();sl.addText('摘要',{x:1,y:0.5,fontSize:24,bold:1});sl.addText(s.sum,{x:1,y:1.3,w:8,h:5,fontSize:16})}
+  (s.qa||[]).forEach((x,i)=>{sl=p.addSlide();sl.addText('Q'+(i+1)+'. '+x.q,{x:1,y:0.6,w:8,h:1.2,fontSize:20,bold:1,color:'4F46E5'});sl.addText('A. '+x.a,{x:1,y:1.8,w:8,h:4,fontSize:15})});
+  p.writeFile({fileName:(s.title||'课件')+'.pptx'});
+}
+draw();
+</script></body></html>
