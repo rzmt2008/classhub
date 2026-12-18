@@ -1,0 +1,292 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="课件站">
+<meta name="theme-color" content="#4f46e5">
+<title>课件站</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f5f6f8;color:#1f2937;margin:0;padding:12px 12px 80px}
+.app{max-width:600px;margin:auto}
+.card{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid #e5e7eb}
+h1{font-size:20px;margin:6px 0 12px}
+h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+input,textarea,select{width:100%;padding:9px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;margin-bottom:6px;font-family:inherit;background:#fff}
+button{border:0;border-radius:8px;padding:8px 12px;background:#4f46e5;color:#fff;font-size:13px}
+.g{background:#e0e7ff;color:#4f46e5}.r{background:#fee2e2;color:#ef4444}.b{background:#0ea5e9}
+.row{display:flex;gap:6px;margin-bottom:6px}.row>*{flex:1;min-width:0}
+.it{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid #eee;border-radius:10px;margin-bottom:6px}
+.it .f{flex:1;min-width:0;word-break:break-word}
+.m{font-size:12px;color:#6b7280;line-height:1.4}
+.tag{display:inline-block;font-size:11px;background:#eef2ff;color:#4f46e5;padding:2px 6px;border-radius:99px;margin:0 4px 4px 0}
+.tab{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;padding:6px 0 calc(6px + env(safe-area-inset-bottom));max-width:600px;margin:auto}
+.tab button{flex:1;background:none;color:#6b7280;font-size:12px}
+.tab button.on{color:#4f46e5;font-weight:700}
+.sub{display:flex;gap:6px;margin-bottom:10px}.sub button{flex:1;background:#e5e7eb;color:#374151}.sub button.on{background:#4f46e5;color:#fff}
+.qa{background:#f8f9fb;padding:8px;border-radius:8px;margin-bottom:6px;font-size:13px;word-break:break-word}
+.hl{border-color:#4f46e5!important;box-shadow:0 0 0 3px rgba(79,70,229,.18)}
+.imgs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.im{position:relative;width:72px;height:72px;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb;background:#f3f4f6}
+.im img{width:100%;height:100%;object-fit:cover;display:block}
+.im button{position:absolute;top:2px;right:2px;padding:2px 5px;font-size:10px;line-height:1;border-radius:99px}
+/* 关键修复：iOS可交互隐藏文件选择器 */
+.ios-file-input{position:absolute;left:-9999px;width:1px;height:1px;opacity:0;overflow:hidden;border:0;padding:0}
+.overlay-label{position:relative;display:inline-block;overflow:hidden;cursor:pointer}
+.overlay-label input[type=file]{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;font-size:200px;cursor:pointer}
+</style></head><body><div class="app" id="v"></div>
+<div class="tab" id="tb"></div>
+<!-- 预置的隐藏文件输入控件，避免动态创建被iOS拦截 -->
+<input id="global-file" class="ios-file-input" type="file" accept="image/*" capture="none" onchange="handleFileChange(event)">
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script>
+const $=s=>document.getElementById(s), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const U=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5), T=()=>new Date().toISOString().slice(0,10);
+let D=JSON.parse(localStorage.getItem('ch')||'{}');
+D={t:D.t||[],c:D.c||[],r:D.r||[],s:D.s||[]};
+const S=()=>{try{localStorage.setItem('ch',JSON.stringify(D));return 1}catch(e){alert('手机本地存储空间不足：请删掉部分图片或减少课件图片后再试');return 0}};
+let tab='today', sub='sch', cat='全部', edSlide=null, hiSlide=null;
+let pendingTarget=null; // 记录当前点击的是哪个配图按钮
+
+function goSlide(id){
+  if(!D.s.some(x=>x.id===id))return alert('关联的课件不存在');
+  tab='slides';cat='全部';edSlide=null;hiSlide=id;draw();
+  setTimeout(()=>{let el=$('sl_'+id);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},60);
+}
+function linkC(cid,sid){let c=D.c.find(x=>x.id===cid);if(c){c.sid=sid;S();draw()}}
+
+/* 关键修复：同步触发全局隐藏input，避免动态创建click被拦截 */
+function triggerPick(target){
+  pendingTarget=target;
+  let inp=$('global-file');
+  if(!inp)return;
+  inp.value=''; // 清空value，允许重复选择同一张图片
+  inp.click(); // 同步触发
+}
+
+function handleFileChange(e){
+  let f=e.target.files&&e.target.files[0];
+  if(!f||!pendingTarget){pendingTarget=null;return;}
+  let target=pendingTarget;pendingTarget=null;
+  compressImage(f,dataUrl=>{
+    if(target.type==='slide'){ 
+      let x=D.s.find(y=>y.id===target.id);
+      if(x){x.imgs=x.imgs||[];x.imgs.push(dataUrl);S();draw();}
+    }else if(target.type==='qa'){
+      let x=D.s.find(y=>y.id===target.id);
+      if(x&&x.qa&&x.qa[target.index]){x.qa[target.index].img=dataUrl;S();draw();}
+    }
+  });
+}
+
+function compressImage(file,cb){
+  let fr=new FileReader();
+  fr.onload=()=>{
+    let img=new Image();
+    img.onload=()=>{
+      let max=960,w=img.width,h=img.height;
+      if(w>max||h>max){let r=Math.min(max/w,max/h);w=Math.round(w*r);h=Math.round(h*r)}
+      let cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      let ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+      cb(cv.toDataURL('image/jpeg',0.72));
+    };
+    img.onerror=()=>cb(null);
+    img.src=fr.result;
+  };
+  fr.onerror=()=>cb(null);
+  fr.readAsDataURL(file);
+}
+
+function syncEdit(id){
+  let x=D.s.find(y=>y.id===id);if(!x)return;
+  let t=$('et_'+id);if(t)x.title=t.value.trim()||x.title;
+  let c=$('ec_'+id);if(c)x.cat=c.value.trim()||'未分类';
+  let g=$('eg_'+id);if(g)x.tags=g.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+  let s=$('es_'+id);if(s)x.sum=s.value;
+  (x.qa||[]).forEach((q,i)=>{
+    let qi=$('eq_'+id+'_'+i),ai=$('ea_'+id+'_'+i);
+    if(qi)q.q=qi.value.trim();if(ai)q.a=ai.value.trim();
+  });
+}
+function delSImg(id,i){syncEdit(id);let x=D.s.find(y=>y.id===id);if(x&&x.imgs){x.imgs.splice(i,1);S();draw()}}
+function delQImg(id,i){syncEdit(id);let x=D.s.find(y=>y.id===id);if(x&&x.qa&&x.qa[i]){delete x.qa[i].img;S();draw()}}
+
+function draw(){
+  $('tb').innerHTML=[['today','☀️ 今日'],['courses','📚 课程'],['slides','📑 课件']].map(([k,n])=>`<button class="${tab==k?'on':''}" onclick="tab='${k}';draw()">${n}</button>`).join('');
+  let h='';
+  if(tab=='today'){
+    let dc=D.c.filter(x=>x.date==T()),dt=D.r.filter(x=>x.date==T());
+    h=`<h1>今日</h1>
+    <div class="card"><h2>任务清单</h2>
+      <div class="row"><input id="ti" placeholder="添加今日任务"><button style="flex:0 0 auto" onclick="addT()">添加</button></div>
+      ${D.t.map(x=>`<div class="it"><button class="${x.d?'':'g'}" onclick="D.t.find(y=>y.id=='${x.id}').d=!D.t.find(y=>y.id=='${x.id}').d;S();draw()">✓</button><div class="f">${E(x.x)}</div><button class="r" onclick="D.t=D.t.filter(y=>y.id!='${x.id}');S();draw()">✕</button></div>`).join('')||'<div class="m">暂无任务</div>'}
+    </div>
+    <div class="card"><h2>今日课程</h2>${dc.map(x=>{let sl=x.sid?D.s.find(s=>s.id===x.sid):null;return `<div class="it"><div class="f"><b>${E(x.title)}</b><div class="m">${E(x.time)} ${E(x.loc)} ${E(x.tea)}</div>${sl?`<div class="m">📑 ${E(sl.title)} <button class="g" style="padding:2px 8px" onclick="goSlide('${sl.id}')">打开课件</button></div>`:''}</div></div>`}).join('')||'<div class="m">今日无课程</div>'}</div>
+    <div class="card"><h2>今日培训</h2>${dt.map(x=>`<div class="it"><div class="f"><b>${E(x.title)}</b><div class="m">${E(x.st)}-${E(x.en)} · 打卡 ${(x.att||[]).filter(a=>a.k).length}/${(x.att||[]).length}</div></div></div>`).join('')||'<div class="m">今日无培训</div>'}</div>`;
+  }
+  if(tab=='courses'){
+    h=`<h1>课程</h1><div class="sub"><button class="${sub=='sch'?'on':''}" onclick="sub='sch';draw()">课程安排</button><button class="${sub=='tr'?'on':''}" onclick="sub='tr';draw()">培训打卡</button></div>`;
+    if(sub=='sch'){
+      let opt=D.s.map(s=>`<option value="${s.id}">${E(s.title)}</option>`).join('');
+      h+=`<div class="card"><h2>添加课程</h2>
+      <input id="ct" placeholder="课程名称"><div class="row"><input id="cd" type="date" value="${T()}"><input id="cm" placeholder="时间 09:00"></div>
+      <div class="row"><input id="cl" placeholder="地点"><input id="ce" placeholder="讲师"></div>
+      <input id="cn" placeholder="备注"><select id="cs"><option value="">关联课件（可选）</option>${opt}</select>
+      <button onclick="addC()">添加课程</button></div>
+      ${D.c.map(x=>{
+        let sl=x.sid?D.s.find(s=>s.id===x.sid):null;
+        return `<div class="card"><div class="it"><div class="f"><b>${E(x.title)}</b>
+        <div class="m">${E(x.date)} ${E(x.time)} ${E(x.loc)} ${E(x.tea)} ${E(x.note)}</div>
+        <div class="row" style="margin-top:6px">
+          <select onchange="linkC('${x.id}',this.value)" style="margin:0;font-size:12px;padding:6px">
+            <option value="">不关联课件</option>
+            ${D.s.map(s=>`<option value="${s.id}" ${x.sid===s.id?'selected':''}>${E(s.title)}</option>`).join('')}
+          </select>
+          ${sl?`<button class="g" style="flex:0 0 auto;padding:6px 10px" onclick="goSlide('${sl.id}')">查看课件</button>`:''}
+        </div>
+        </div><button class="r" onclick="D.c=D.c.filter(y=>y.id!='${x.id}');S();draw()">✕</button></div></div>`;
+      }).join('')}`;
+    }else{
+      h+=`<div class="card"><h2>添加培训</h2>
+      <input id="rt" placeholder="培训主题"><div class="row"><input id="rd" type="date" value="${T()}"><input id="rs" placeholder="开始 09:00"><input id="re" placeholder="结束 17:00"></div>
+      <textarea id="rc" placeholder="培训内容"></textarea><button onclick="addR()">添加培训</button></div>
+      ${D.r.map(x=>{
+        let rev=x.rev||{};
+        return `<div class="card"><h2>${E(x.title)} <button class="r" onclick="D.r=D.r.filter(y=>y.id!='${x.id}');S();draw()">✕</button></h2>
+        <div class="m">${E(x.date)} ${E(x.st)}-${E(x.en)}</div>
+        ${x.con?`<div class="qa">内容：${E(x.con)}</div>`:''}
+        <div class="row"><input id="ai_${x.id}" placeholder="同学名字"><button style="flex:0 0 auto" onclick="addA('${x.id}')">打卡</button></div>
+        ${(x.att||[]).map((a,i)=>`<div class="it"><button class="${a.k?'g':''}" onclick="D.r.find(y=>y.id=='${x.id}').att[${i}].k=!D.r.find(y=>y.id=='${x.id}').att[${i}].k;S();draw()">✓</button><div class="f">${E(a.n)}</div><button class="r" onclick="D.r.find(y=>y.id=='${x.id}').att.splice(${i},1);S();draw()">✕</button></div>`).join('')}
+        <div class="m" style="margin-top:8px">课后复盘</div>
+        <textarea id="rg_${x.id}" placeholder="做得好">${E(rev.g)}</textarea>
+        <textarea id="ri_${x.id}" placeholder="待改进">${E(rev.i)}</textarea>
+        <textarea id="rn_${x.id}" placeholder="下次行动">${E(rev.n)}</textarea>
+        <button onclick="saveR('${x.id}')">保存复盘</button></div>`;
+      }).join('')}`;
+    }
+  }
+  if(tab=='slides'){
+    let cats=['全部',...new Set(D.s.map(x=>x.cat||'未分类'))];
+    let list=D.s.filter(x=>cat=='全部'||(x.cat||'未分类')==cat);
+    h=`<h1>课件</h1><div class="card"><h2>添加课件</h2>
+    <input id="st" placeholder="课件标题"><div class="row"><input id="sc" placeholder="分类"><input id="sg" placeholder="标签,逗号分隔"></div>
+    <textarea id="ss" placeholder="内容摘要"></textarea><button onclick="addS()">添加课件</button></div>
+    <div class="row">${cats.map(c=>`<button class="${cat==c?'':'g'}" onclick="cat='${E(c)}';hiSlide=null;draw()">${E(c)}</button>`).join('')}</div>
+    ${list.map(x=>{
+      if(edSlide===x.id){
+        return `<div class="card hl" id="sl_${x.id}">
+        <h2>编辑课件 <button class="g" onclick="edSlide=null;draw()">取消</button></h2>
+        <input id="et_${x.id}" value="${E(x.title)}" placeholder="课件标题">
+        <div class="row"><input id="ec_${x.id}" value="${E(x.cat||'未分类')}" placeholder="分类"><input id="eg_${x.id}" value="${E((x.tags||[]).join(','))}" placeholder="标签,逗号分隔"></div>
+        <textarea id="es_${x.id}" placeholder="内容摘要">${E(x.sum||'')}</textarea>
+        <div class="m">课件配图（导出 PPT 时自动排版）</div>
+        <div class="imgs">
+          ${(x.imgs||[]).map((im,i)=>`<div class="im"><img src="${im}"><button class="r" onclick="delSImg('${x.id}',${i})">✕</button></div>`).join('')}
+          <!-- 使用 label 包裹隐藏 input，完全兼容iOS -->
+          <label class="overlay-label g" style="padding:8px 12px;border-radius:8px;font-size:13px">
+            ＋ 插入图片
+            <input type="file" accept="image/*" capture="none" onchange="handleSlideFile(event,'${x.id}')">
+          </label>
+        </div>
+        ${(x.qa||[]).map((q,i)=>`<div class="qa"><div class="m">问答 ${i+1}</div>
+          <input id="eq_${x.id}_${i}" value="${E(q.q)}" placeholder="问题">
+          <textarea id="ea_${x.id}_${i}" placeholder="答案">${E(q.a)}</textarea>
+          <div class="imgs">
+            ${q.img?`<div class="im"><img src="${q.img}"><button class="r" onclick="delQImg('${x.id}',${i})">✕</button></div>`:''}
+            <label class="overlay-label g" style="padding:8px 12px;border-radius:8px;font-size:13px">
+              ${q.img?'更换配图':'＋ 插入配图'}
+              <input type="file" accept="image/*" capture="none" onchange="handleQaFile(event,'${x.id}',${i})">
+            </label>
+          </div>
+        </div>`).join('')}
+        <button onclick="saveS('${x.id}')">保存修改</button></div>`;
+      }
+      return `<div class="card ${hiSlide===x.id?'hl':''}" id="sl_${x.id}">
+      <h2><span>${E(x.title)}</span><span style="display:flex;gap:4px"><button class="g" onclick="edSlide='${x.id}';draw()">编辑</button><button class="r" onclick="D.s=D.s.filter(y=>y.id!='${x.id}');S();draw()">✕</button></span></h2>
+      <div>${(x.tags||[]).map(t=>`<span class="tag">${E(t)}</span>`).join('')}</div>
+      ${x.sum?`<div class="qa">摘要：${E(x.sum)}</div>`:''}
+      ${(x.imgs||[]).length?`<div class="imgs">${x.imgs.map(im=>`<div class="im"><img src="${im}"></div>`).join('')}</div>`:''}
+      ${(x.qa||[]).map((q,i)=>`<div class="qa"><b>Q${i+1}. ${E(q.q)}</b><br>A. ${E(q.a)}
+        ${q.img?`<div class="imgs"><div class="im"><img src="${q.img}"></div></div>`:''}
+        <button class="r" style="float:right;padding:2px 6px" onclick="D.s.find(y=>y.id=='${x.id}').qa.splice(${i},1);S();draw()">✕</button></div>`).join('')}
+      <input id="qq_${x.id}" placeholder="问题">
+      <div class="row"><input id="qa_${x.id}" placeholder="答案"><button style="flex:0 0 auto" onclick="addQ('${x.id}')">加问答</button></div>
+      <div class="row"><button class="b" onclick="expP('${x.id}')">导出PPT</button><button class="g" onclick="cp('${x.id}')">复制文本</button></div>
+      </div>`;
+    }).join('')}`;
+  }
+  $('v').innerHTML=h;
+}
+
+/* 新增：通过 label 触发文件选择的专用处理函数 */
+function handleSlideFile(e,id){
+  let f=e.target.files&&e.target.files[0];if(!f)return;
+  syncEdit(id);
+  compressImage(f,dataUrl=>{
+    if(!dataUrl)return alert('图片处理失败');
+    let x=D.s.find(y=>y.id===id);
+    if(x){x.imgs=x.imgs||[];x.imgs.push(dataUrl);S();draw();}
+  });
+  e.target.value='';
+}
+function handleQaFile(e,id,index){
+  let f=e.target.files&&e.target.files[0];if(!f)return;
+  syncEdit(id);
+  compressImage(f,dataUrl=>{
+    if(!dataUrl)return alert('图片处理失败');
+    let x=D.s.find(y=>y.id===id);
+    if(x&&x.qa&&x.qa[index]){x.qa[index].img=dataUrl;S();draw();}
+  });
+  e.target.value='';
+}
+
+function addT(){let v=$('ti').value.trim();if(!v)return;D.t.unshift({id:U(),x:v,d:0});S();draw()}
+function addC(){let t=$('ct').value.trim();if(!t)return;D.c.push({id:U(),title:t,date:$('cd').value,time:$('cm').value,loc:$('cl').value,tea:$('ce').value,note:$('cn').value,sid:$('cs').value});S();draw()}
+function addR(){let t=$('rt').value.trim();if(!t)return;D.r.unshift({id:U(),title:t,date:$('rd').value,st:$('rs').value,en:$('re').value,con:$('rc').value,att:[],rev:{}});S();draw()}
+function addA(id){let i=$('ai_'+id),v=i.value.trim();if(!v)return;let r=D.r.find(x=>x.id==id);r.att=r.att||[];r.att.push({n:v,k:0});S();draw()}
+function saveR(id){let r=D.r.find(x=>x.id==id);r.rev={g:$('rg_'+id).value,i:$('ri_'+id).value,n:$('rn_'+id).value};S();alert('已保存')}
+function addS(){let t=$('st').value.trim();if(!t)return;D.s.unshift({id:U(),title:t,cat:$('sc').value.trim()||'未分类',tags:($('sg').value||'').split(/[,，]/).filter(Boolean),sum:$('ss').value,imgs:[],qa:[]});S();draw()}
+function addQ(id){let q=$('qq_'+id).value.trim(),a=$('qa_'+id).value.trim();if(!q||!a)return;let s=D.s.find(x=>x.id==id);s.qa=s.qa||[];s.qa.push({q,a});S();draw()}
+function saveS(id){
+  syncEdit(id);
+  let x=D.s.find(y=>y.id===id);if(!x)return;
+  x.qa=(x.qa||[]).filter(q=>q.q||q.a||q.img);
+  edSlide=null;hiSlide=id;cat='全部';S();draw();
+}
+function cp(id){
+  let s=D.s.find(x=>x.id==id);
+  let txt='# '+s.title+'\n'+(s.sum||'')+'\n'+(s.qa||[]).map((x,i)=>'Q'+(i+1)+'.'+x.q+'\nA.'+x.a).join('\n');
+  navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('已复制'));
+}
+function expP(id){
+  let s=D.s.find(x=>x.id==id);if(!window.PptxGenJS)return alert('请联网后重试');
+  let p=new PptxGenJS(),sl=p.addSlide();
+  sl.background={color:'4F46E5'};
+  sl.addText(s.title||'课件',{x:0.8,y:1.9,w:8.4,h:1.5,fontSize:32,color:'FFFFFF',align:'center',bold:1});
+  if(s.cat)sl.addText(s.cat,{x:0.8,y:3.5,w:8.4,h:0.6,fontSize:18,color:'E0E7FF',align:'center'});
+  if(s.sum){
+    sl=p.addSlide();
+    sl.addText('内容摘要',{x:0.6,y:0.4,w:8.8,h:0.6,fontSize:22,bold:1,color:'1F2937'});
+    sl.addText(s.sum,{x:0.6,y:1.2,w:8.8,h:3.9,fontSize:15,color:'374151',valign:'top'});
+  }
+  (s.imgs||[]).forEach((im,i)=>{
+    sl=p.addSlide();
+    sl.addText('课件配图'+(s.imgs.length>1?` (${i+1}/${s.imgs.length})`:''),{x:0.6,y:0.35,w:8.8,h:0.5,fontSize:18,bold:1,color:'1F2937'});
+    sl.addImage({data:im,x:0.6,y:1.0,w:8.8,h:4.3,sizing:{type:'contain',w:8.8,h:4.3}});
+  });
+  (s.qa||[]).forEach((x,i)=>{
+    sl=p.addSlide();
+    if(x.img){
+      sl.addText('Q'+(i+1)+'. '+x.q,{x:0.6,y:0.4,w:8.8,h:1.0,fontSize:20,bold:1,color:'4F46E5',valign:'top'});
+      sl.addText('A. '+x.a,{x:0.6,y:1.4,w:4.2,h:3.7,fontSize:14,color:'374151',valign:'top'});
+      sl.addImage({data:x.img,x:5.0,y:1.4,w:4.4,h:3.7,sizing:{type:'contain',w:4.4,h:3.7}});
+    }else{
+      sl.addText('Q'+(i+1)+'. '+x.q,{x:0.6,y:0.5,w:8.8,h:1.2,fontSize:20,bold:1,color:'4F46E5',valign:'top'});
+      sl.addText('A. '+x.a,{x:0.6,y:1.8,w:8.8,h:3.4,fontSize:15,color:'374151',valign:'top'});
+    }
+  });
+  let safe=(s.title||'课件').replace(/[\\/:*?"<>|]/g,'_');
+  p.writeFile({fileName:safe+'.pptx'});
+}
+draw();
+</script></body></html>
